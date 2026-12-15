@@ -26,6 +26,7 @@ echo 'Add a feed source'
 #echo 'src-git helloworld https://github.com/fw876/helloworld' >>feeds.conf.default
 sed -i '1isrc-git passwall https://github.com/Openwrt-Passwall/openwrt-passwall' feeds.conf.default
 sed -i '1isrc-git ppackages https://github.com/Openwrt-Passwall/openwrt-passwall-packages' feeds.conf.default
+sed -i '1isrc-git rtp2httpd https://github.com/stackia/rtp2httpd.git' feeds.conf.default
 
 # github doesn't support snv anymore.
 #svn co https://github.com/vernesong/OpenClash/trunk/luci-app-openclash package/luci-app-openclash

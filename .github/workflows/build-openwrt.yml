@@ -47,6 +47,10 @@ env:
   UPLOAD_RELEASE: true
   DELETE_OLD_RELEASE: true
   TZ: Asia/Shanghai
+  # adjust ccache
+  CCACHE_MAXSIZE: 6G
+  CCACHE_COMPRESS: 1
+  CCACHE_COMPRESSLEVEL: 6
 
 jobs:
   build:

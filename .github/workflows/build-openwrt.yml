@@ -108,9 +108,15 @@ jobs:
     - name: Copy Caller Config
       if: github.repository != 'cstkingkey/Actions-Openwrt'
       run: |
-        CONFIG_FILE=caller_repo/open_${{ env.TARGET_CONF }}.config
-        [ -e $CONFIG_FILE ] && cp $CONFIG_FILE ./
-        [ -e caller_repo/files ] && cp -r caller_repo/files ./
+        CONFIG_FILE="caller_repo/open_${{ env.TARGET_CONF }}.config"
+        if [ -f "$CONFIG_FILE" ]; then
+          cp -f "$CONFIG_FILE" ./
+        fi
+        
+        if [ -d "caller_repo/files" ]; then
+          mkdir -p ./files
+          cp -rf caller_repo/files/. ./files/
+        fi
 
     - name: Initialization environment
       env:

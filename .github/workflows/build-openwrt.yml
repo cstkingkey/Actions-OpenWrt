@@ -72,7 +72,7 @@ env:
   DELETE_OLD_RELEASE: true
   TZ: Asia/Shanghai
   # adjust ccache
-  CCACHE_MAXSIZE: 6G
+  CCACHE_MAXSIZE: 8G
   CCACHE_COMPRESS: 1
   CCACHE_COMPRESSLEVEL: 6
 

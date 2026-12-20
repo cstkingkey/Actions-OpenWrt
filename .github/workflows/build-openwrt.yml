@@ -205,6 +205,31 @@ jobs:
       if: steps.triggerBuild.outputs.status == 'success' && !cancelled()
       run: cd openwrt && ./scripts/feeds install -a
 
+    # 1. 根据 feeds/packages/lang/rust/Makefile 的哈希恢复/保存 Rust 产物
+    - name: Cache Rust Host Toolchain
+      id: cache-rust
+      uses: actions/cache@v4
+      with:
+        path: |
+          openwrt/staging_dir/target*
+        # 核心：仅当 Makefile 内容变化时生成新 Key，触发重编并保存新缓存
+        key: rust-host-${{ runner.os }}-${{ hashFiles('openwrt/feeds/packages/lang/rust/Makefile') }}
+
+    # 2. 命中缓存时，用 sed 空置编译步骤，强制跳过重编
+    - name: Skip Rust Build on Cache Hit
+      if: steps.cache-rust.outputs.cache-hit == 'true'
+      run: |
+        if [ -f "openwrt/staging_dir/target-aarch64_generic_musl/host/bin/rustc" ] && [ -f "openwrt/feeds/packages/lang/rust/Makefile" ]; then
+          sed -i '/define Host\/Patch/,/endef/c\define Host/Patch\n\ttrue\nendef' openwrt/feeds/packages/lang/rust/Makefile
+          sed -i '/define Host\/Configure/,/endef/c\define Host/Configure\n\ttrue\nendef' openwrt/feeds/packages/lang/rust/Makefile
+          sed -i '/define Host\/Compile/,/endef/c\define Host/Compile\n\ttrue\nendef' openwrt/feeds/packages/lang/rust/Makefile
+          sed -i '/define Host\/Install/,/endef/c\define Host/Install\n\ttrue\nendef' openwrt/feeds/packages/lang/rust/Makefile
+
+          # 追加空的 Host/Prepare 跳过下载和解压
+          printf '\ndefine Host/Prepare\n\ttrue\nendef\n' >> openwrt/feeds/packages/lang/rust/Makefile
+          echo "Rust cache hit (hash matched). Build skipped."
+        fi
+
     - name: Load custom configuration
       if: steps.triggerBuild.outputs.status == 'success' && !cancelled()
       run: |

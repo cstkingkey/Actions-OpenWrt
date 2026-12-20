@@ -153,7 +153,7 @@ jobs:
 
     - name: Trigger build
       id: triggerBuild
-      if: steps.cacheHash.outputs.cache-hit != 'true' || ${{ inputs.new || github.event.inputs.new }} == 'true'
+      if: steps.cacheHash.outputs.cache-hit != 'true' || inputs.new == 'true' || github.event.inputs.new == 'true'
       run: |
         sudo -E apt-get update
         sudo -E apt-get -qq install ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler flex gawk gettext gcc-multilib g++-multilib git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool llvm lrzsz genisoimage msmtp ninja-build p7zip p7zip-full patch pkgconf python3 python3-pyelftools python3-setuptools qemu-utils rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
@@ -165,7 +165,7 @@ jobs:
       with:
         ccache: true
         prefix: ${{ github.workspace }}/openwrt
-        clean: ${{ fromJSON(${{ inputs.clean || ${{ inputs.clean || ${{ inputs.clean || ${{ inputs.clean || github.event.inputs.clean }} }} }} }} || 'false') }}
+        clean: ${{ fromJSON(inputs.clean || github.event.inputs.clean || 'false') }}
         mixkey: ${{ env.TARGET_CONF }}-${{ env.TARGET_REPO }}
 
     - name: Cache Go Toolchain
@@ -217,7 +217,7 @@ jobs:
 
     - name: SSH connection to Actions
       uses: P3TERX/ssh2actions@v1.0.0
-      if: (${{ inputs.ssh || github.event.inputs.ssh }} == 'true' && ${{ inputs.ssh || github.event.inputs.ssh }}  != 'false') || contains(github.event.action, 'ssh')
+      if: inputs.ssh == 'true' || github.event.inputs.ssh == 'true' || contains(github.event.action, 'ssh')
       env:
         TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

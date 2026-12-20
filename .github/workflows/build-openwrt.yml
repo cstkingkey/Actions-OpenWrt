@@ -254,6 +254,8 @@ jobs:
 
     - name: Show ccache stats
       if: always()  # 即使编译中途失败也能看到当前的缓存命中情况
+      env:
+        CCACHE_DIR: /mnt/workdir/openwrt/.ccache
       run: |
         if [ -x ./openwrt/staging_dir/host/bin/ccache ]; then
           ./openwrt/staging_dir/host/bin/ccache -p

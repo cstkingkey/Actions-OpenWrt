@@ -256,6 +256,17 @@ jobs:
           echo "ccache binary not found."
         fi
 
+    - name: Clean expired Go cache
+      if: always()
+      run: |
+        # 1. 清理超过 7 天未被访问过的 Go 编译中间产物（安全，命中率几乎不受影响）
+        if [ -d openwrt/tmp/go-build ]; then
+          find openwrt/tmp/go-build -type f -atime +7 -delete
+          find openwrt/tmp/go-build -type d -empty -delete
+        fi
+
+        # 2. 打印当前 Go 缓存实际占用大小，方便在日志中监控
+        du -sh openwrt/tmp/go-build openwrt/dl/go-mod-cache openwrt/staging_dir/hostpkg/lib/go-cross 2>/dev/null || true
 
     - name: Check space usage
       if: (!cancelled())

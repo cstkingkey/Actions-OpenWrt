@@ -180,7 +180,6 @@ jobs:
       uses: actions/cache@v4
       with:
         path: |
-          openwrt/dl/go-mod-cache
           openwrt/tmp/go-build
         key: go-${{ env.TARGET_CONF }}-${{ github.run_id }}
         restore-keys: |

@@ -219,7 +219,7 @@ jobs:
     - name: Skip Rust Build on Cache Hit
       if: steps.cache-rust.outputs.cache-hit == 'true'
       run: |
-        if [ -f "openwrt/staging_dir/target-aarch64_generic_musl/host/bin/rustc" ] && [ -f "openwrt/feeds/packages/lang/rust/Makefile" ]; then
+        if compgen -G "openwrt/staging_dir/target-*/host/bin/rustc" > /dev/null && [ -f "openwrt/feeds/packages/lang/rust/Makefile" ]; then
           sed -i '/define Host\/Patch/,/endef/c\define Host/Patch\n\ttrue\nendef' openwrt/feeds/packages/lang/rust/Makefile
           sed -i '/define Host\/Configure/,/endef/c\define Host/Configure\n\ttrue\nendef' openwrt/feeds/packages/lang/rust/Makefile
           sed -i '/define Host\/Compile/,/endef/c\define Host/Compile\n\ttrue\nendef' openwrt/feeds/packages/lang/rust/Makefile

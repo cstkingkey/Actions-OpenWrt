@@ -88,7 +88,7 @@ jobs:
       actions: write
     env:
       # 优先使用子仓库传入的 conf，如果是主仓库直接触发则默认 newifi3
-      TARGET_CONF: ${{ inputs.conf || 'newifi3' }}
+      TARGET_CONF: ${{ inputs.conf || 'r66s' }}
       TARGET_REPO: ${{ inputs.repo || 'lean' }}
 
     steps:

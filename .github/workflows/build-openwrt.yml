@@ -50,12 +50,6 @@ on:
         description: 'build it regardless of cache'
         required: false
         default: 'false'
-  push:
-    branches:
-      - main
-    paths:
-      - 'open_newifi3.config'
-      - 'open_r66s.config'
 
 env:
   REPO_URL_lean: https://github.com/coolsnowwolf/lede.git

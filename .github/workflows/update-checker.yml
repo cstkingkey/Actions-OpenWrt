@@ -32,69 +32,76 @@ jobs:
       target_repos: ${{ steps.filter-repos.outputs.repos }}
       
     steps:
-
-    - name: Get Commit Hash
-      id: getHash
-      run: |
-        git clone --depth 1 $REPO_URL -b $REPO_BRANCH .
-        echo "commitHash=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+    
+      # 1. 仅在 push 时检出当前子仓库（供 paths-filter 对比文件改动）
+      - name: Checkout current repo
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
   
-    - name: Compare Commit Hash
-      id: cacheHash
-      uses: actions/cache@main
-      with:
-        path: .commitHash
-        key: HEAD-${{ steps.getHash.outputs.commitHash }}
-
-    - name: Save New Commit Hash
-      if: steps.cacheHash.outputs.cache-hit != 'true'
-      run: |
-        echo ${{ steps.getHash.outputs.commitHash }} | tee .commitHash
-
-    - name: Detect changed paths
-      id: filter
-      uses: dorny/paths-filter@v3
-      with:
-        filters: |
-          # 全局核心文件（只要改动，就通知所有主仓库）
-          global:
-            - 'files/**'
-            - 'diy-*'
-          # 特定设备/架构文件（仅改动对应路径时，才通知专属主仓库）
-          r66s:
-            - 'open_r66s.config'
-          newifi3:
-            - 'open_newifi3.config'
-            
-    # 根据触发原因或改动路径，决定通知哪些主仓库
-    - name: Determine Target Main Repos
-      id: filter-repos
-      run: |
-        REPOS="[]"
-        # 如果是定时任务发现上游源码更新，或者手动触发，通知所有主仓库
-        if [ "${{ github.event_name }}" == "schedule" ] || [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-          if [ "${{ steps.cacheHash.outputs.cache-hit }}" != "true" ]; then
-            REPOS='["cstkingkey/Actions-OpenWrt", "cstkingkey/Action-openwrt-newifi3"]'
+      # 2. 用 ls-remote 获取上游 lede 最新 Hash，不污染本地 .git 目录
+      - name: Get Upstream Commit Hash
+        id: getHash
+        run: |
+          HASH=$(git ls-remote $REPO_URL refs/heads/$REPO_BRANCH | awk '{print $1}')
+          echo "commitHash=$HASH" >> $GITHUB_OUTPUT
+    
+      - name: Compare Commit Hash
+        id: cacheHash
+        uses: actions/cache@main
+        with:
+          path: .commitHash
+          key: HEAD-${{ steps.getHash.outputs.commitHash }}
+  
+      - name: Save New Commit Hash
+        if: steps.cacheHash.outputs.cache-hit != 'true'
+        run: |
+          echo ${{ steps.getHash.outputs.commitHash }} | tee .commitHash
+  
+      # 3. 仅在 push 时检测具体改了哪些文件
+      - name: Detect changed paths
+        if: github.event_name == 'push'
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            global:
+              - 'files/**'
+              - 'diy-*'
+            r66s:
+              - 'open_r66s.config'
+            newifi3:
+              - 'open_newifi3.config'
+              
+  
+      # 4. 汇总需要通知的主仓库列表
+      - name: Determine Target Main Repos
+        id: filter-repos
+        run: |
+          REPOS="[]"
+          if [ "${{ github.event_name }}" == "schedule" ] || [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            if [ "${{ steps.cacheHash.outputs.cache-hit }}" != "true" ]; then
+              REPOS='["cstkingkey/Actions-OpenWrt", "cstkingkey/Action-openwrt-newifi3"]'
+            fi
+          elif [ "${{ github.event_name }}" == "push" ]; then
+            if [ "${{ steps.filter.outputs.global }}" == "true" ]; then
+              REPOS='["cstkingkey/Actions-OpenWrt", "cstkingkey/Action-openwrt-newifi3"]'
+            else
+              if [ "${{ steps.filter.outputs.r66s }}" == "true" ]; then
+                REPOS=$(echo "$REPOS" | jq -c '. + ["cstkingkey/Actions-OpenWrt"]')
+              fi
+              if [ "${{ steps.filter.outputs.newifi3 }}" == "true" ]; then
+                REPOS=$(echo "$REPOS" | jq -c '. + ["cstkingkey/Action-openwrt-newifi3"]')
+              fi
+            fi
           fi
-        # 如果是子仓库自身 push 更新，按修改路径通知对应主仓库
-        elif [ "${{ steps.filter.outputs.global }}" == "true" ]; then
-          REPOS='["cstkingkey/Actions-OpenWrt", "cstkingkey/Action-openwrt-newifi3"]'
-        else
-          # 2. 否则按需追加对应的主仓库
-          if [ "${{ steps.filter.outputs.r66s }}" == "true" ]; then
-            REPOS=$(echo "$REPOS" | jq -c '. + ["cstkingkey/Actions-OpenWrt"]')
-          fi
-          if [ "${{ steps.filter.outputs.newifi3 }}" == "true" ]; then
-            REPOS=$(echo "$REPOS" | jq -c '. + ["cstkingkey/Action-openwrt-newifi3"]')
-          fi
-        fi
-        echo "repos=$REPOS" >> $GITHUB_OUTPUT
-
-    - name: Delete workflow runs
-      uses: Mattraks/delete-workflow-runs@main
-      with:
-        retain_days: 1
-        keep_minimum_runs: 3
+          echo "Target repos: $REPOS"
+          echo "repos=$REPOS" >> $GITHUB_OUTPUT
+  
+      - name: Delete workflow runs
+        uses: Mattraks/delete-workflow-runs@main
+        with:
+          retain_days: 1
+          keep_minimum_runs: 3
 
   # 并行通知所有符合条件的主仓库
   trigger-builds:

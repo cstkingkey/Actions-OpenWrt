@@ -23,7 +23,10 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
-
+    outputs:
+      # 将最终筛选出的需要通知的主仓库列表传递给下一个 Job
+      target_repos: ${{ steps.filter-repos.outputs.repos }}
+      
     steps:
 
     - name: Get Commit Hash
@@ -44,15 +47,66 @@ jobs:
       run: |
         echo ${{ steps.getHash.outputs.commitHash }} | tee .commitHash
 
-    - name: Trigger build
-      if: steps.cacheHash.outputs.cache-hit != 'true'
-      uses: peter-evans/repository-dispatch@v3
+    - name: Detect changed paths
+      id: filter
+      uses: dorny/paths-filter@v3
       with:
-        token: ${{ secrets.ACTIONS_TRIGGER_PAT }}
-        event-type: Source Code Update
+        filters: |
+          # 全局核心文件（只要改动，就通知所有主仓库）
+          global:
+            - 'files/**'
+            - 'diy-*'
+          # 特定设备/架构文件（仅改动对应路径时，才通知专属主仓库）
+          r66s:
+            - 'open_r66s.config'
+          newifi3:
+            - 'open_newifi3.config'
+            
+    # 根据触发原因或改动路径，决定通知哪些主仓库
+    - name: Determine Target Main Repos
+      id: filter-repos
+      run: |
+        REPOS="[]"
+        # 如果是定时任务发现上游源码更新，或者手动触发，通知所有主仓库
+        if [ "${{ github.event_name }}" == "schedule" ] || [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+          if [ "${{ steps.cacheHash.outputs.cache-hit }}" != "true" ]; then
+            REPOS='["cstkingkey/Actions-OpenWrt", "cstkingkey/Action-openwrt-newifi3"]'
+          fi
+        # 如果是子仓库自身 push 更新，按修改路径通知对应主仓库
+        elif [ "${{ steps.filter.outputs.global }}" == "true" ]; then
+          REPOS='["cstkingkey/Actions-OpenWrt", "cstkingkey/Action-openwrt-newifi3"]'
+        else
+          # 2. 否则按需追加对应的主仓库
+          if [ "${{ steps.filter.outputs.r66s }}" == "true" ]; then
+            REPOS=$(echo "$REPOS" | jq -c '. + ["cstkingkey/Actions-OpenWrt"]')
+          fi
+          if [ "${{ steps.filter.outputs.newifi3 }}" == "true" ]; then
+            REPOS=$(echo "$REPOS" | jq -c '. + ["cstkingkey/Action-openwrt-newifi3"]')
+          fi
+        fi
+        echo "repos=$REPOS" >> $GITHUB_OUTPUT
 
     - name: Delete workflow runs
       uses: Mattraks/delete-workflow-runs@main
       with:
         retain_days: 1
         keep_minimum_runs: 3
+
+  # 并行通知所有符合条件的主仓库
+  trigger-builds:
+    needs: check
+    if: needs.check.outputs.target_repos != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target_repo: ${{ fromJson(needs.check.outputs.target_repos) }}
+
+    steps:
+      - name: Trigger ${{ matrix.target_repo }}
+        uses: peter-evans/repository-dispatch@v3
+        with:
+          token: ${{ secrets.ACTIONS_TRIGGER_PAT }}
+          repository: ${{ matrix.target_repo }}
+          # 保持与 P3TERX 模板一致的事件名（主仓库监听此名称即可）
+          event-type: Source Code Update

@@ -40,6 +40,6 @@ sed -i '1isrc-git rtp2httpd https://github.com/stackia/rtp2httpd.git' feeds.conf
 
 if [ "$REPO" == "lean" ]; then
  echo 'repo specific mod'
- echo 'LINUX_VERSION-6.18 = .70' > include/kernel-6.18
- echo 'LINUX_KERNEL_HASH-6.18.70 = 92226180b2aebb92a50e71842f84d94d032ac5bbca38adbb9fd975ddeba4c31c' >> include/kernel-6.18
+ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ "${SCRIPT_DIR}/update_kernel.sh"
 fi

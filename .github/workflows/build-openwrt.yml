@@ -183,17 +183,20 @@ jobs:
       if: (!cancelled())
       run: df -hT
 
-    - name: Load custom feeds
+    - name: Load custom mod1
+      id: customMod
       if: steps.triggerBuild.outputs.status == 'success' && !cancelled()
       run: |
         [ -e $FEEDS_CONF ] && mv $FEEDS_CONF openwrt/feeds.conf.default
         chmod +x $DIY_P1_SH
         cd openwrt
         $GITHUB_WORKSPACE/$DIY_P1_SH
+        echo "status=success" >> $GITHUB_OUTPUT
 
     - name: Inject QEMU testing drivers for R66S
       if: contains(inputs.conf, 'r66s')
       run: |
+        cd openwrt
         KCONFIG=$(find target/linux/rockchip/armv8/ -maxdepth 1 -name "config-*" | sort -V | tail -n 1)
         if [ -n "$KCONFIG" ]; then
           sed -i '/CONFIG_VIRTIO_MENU is not set/d' "$KCONFIG"
@@ -207,11 +210,11 @@ jobs:
         fi
 
     - name: Update feeds
-      if: steps.triggerBuild.outputs.status == 'success' && !cancelled()
+      if: steps.customMod.outputs.status == 'success' && !cancelled()
       run: cd openwrt && ./scripts/feeds update -a
 
     - name: Install feeds
-      if: steps.triggerBuild.outputs.status == 'success' && !cancelled()
+      if: steps.customMod.outputs.status == 'success' && !cancelled()
       run: cd openwrt && ./scripts/feeds install -a
 
     # 1. 根据 feeds/packages/lang/rust/Makefile 的哈希恢复/保存 Rust 产物
@@ -240,7 +243,8 @@ jobs:
         fi
 
     - name: Load custom configuration
-      if: steps.triggerBuild.outputs.status == 'success' && !cancelled()
+      id: customConfig
+      if: steps.customMod.outputs.status == 'success' && !cancelled()
       run: |
         [ -e files ] && mv files openwrt/files
         conf=${{ env.TARGET_CONF }}
@@ -264,7 +268,7 @@ jobs:
 
     - name: Download package
       id: package
-      if: steps.triggerBuild.outputs.status == 'success' && !cancelled()
+      if: steps.customConfig.outputs.status == 'success' && !cancelled()
       run: |
         cd openwrt
         make defconfig
@@ -286,10 +290,12 @@ jobs:
         echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
 
     - name: QEMU Smoke Test for R66S Firmware
+      id: smoke
       if: contains(inputs.conf, 'r66s')
       run: |
         sudo apt-get update && sudo apt-get install -y qemu-system-arm fdisk python3
 
+        cd openwrt
         # 1. 查找最终生成的 sysupgrade 镜像
         RAW_FILE=$(find bin/targets/rockchip/armv8/ -name "*r66s*sysupgrade.img.gz" | head -n 1)
         if [ -z "$RAW_FILE" ]; then
@@ -337,6 +343,7 @@ jobs:
             echo "✅ 验证通过！R66S 固件启动成功，LuCI 网页响应码: $HTTP_CODE"
             kill -9 $QEMU_PID || true
             rm -f /tmp/r66s.img /tmp/kernel.img /tmp/boot.log
+            echo "status=success" >> $GITHUB_OUTPUT
             exit 0
           fi
           sleep 5
@@ -379,14 +386,14 @@ jobs:
 
     - name: Upload bin directory
       uses: actions/upload-artifact@main
-      if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
+      if: steps.smoke.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
       with:
         name: OpenWrt_bin${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
         path: openwrt/bin
 
     - name: Organize files
       id: organize
-      if: steps.compile.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true' && !cancelled()
+      if: steps.smoke.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true' && !cancelled()
       run: |
         package_name=openwrt_packages${{ env.DEVICE_NAME }}.tar.xz
         tar -cJf ${package_name} openwrt/bin/packages/

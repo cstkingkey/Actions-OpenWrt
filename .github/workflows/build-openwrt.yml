@@ -295,6 +295,7 @@ jobs:
       if: contains(env.TARGET_CONF, 'r66s')
       timeout-minutes: 5
       run: |
+        echo "status=failure" >> "$GITHUB_OUTPUT"
         sudo apt-get update && sudo apt-get install -y qemu-system-arm fdisk python3
 
         cd openwrt
@@ -331,7 +332,7 @@ jobs:
           -append "root=/dev/nvme0n1p2 rootfstype=squashfs,ext4 ro rootwait console=ttyAMA0" \
           -drive if=none,file=/tmp/r66s.img,format=raw,id=nvme0 \
           -device nvme,drive=nvme0,serial=1234 \
-          -netdev user,id=net0,net=192.168.100.0/24,host=192.168.100.2,hostfwd=tcp::8080-192.168.100.1:80 \
+          -netdev user,id=net0,net=192.168.100.0/24,host=192.168.100.2,hostfwd=tcp::8080-192.168.100.100:80 \
           -device virtio-net-pci,netdev=net0 \
           -nographic </dev/null >/tmp/boot.log 2>&1 &
 
@@ -389,14 +390,14 @@ jobs:
 
     - name: Upload bin directory
       uses: actions/upload-artifact@main
-      if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
+      if: steps.smoke.outputs.status != 'failure' && env.UPLOAD_BIN_DIR == 'true'
       with:
         name: OpenWrt_bin${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
         path: openwrt/bin
 
     - name: Organize files
       id: organize
-      if: steps.compile.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true' && !cancelled()
+      if: steps.smoke.outputs.status != 'failure' && env.UPLOAD_FIRMWARE == 'true' && !cancelled()
       run: |
         package_name=openwrt_packages${{ env.DEVICE_NAME }}.tar.xz
         tar -cJf ${package_name} openwrt/bin/packages/

@@ -258,6 +258,7 @@ jobs:
            cp -r $GITHUB_WORKSPACE/package/* package
            echo "morepatch=prefix-hint"
         fi
+        echo "status=success" >> $GITHUB_OUTPUT
 
     - name: SSH connection to Actions
       uses: P3TERX/ssh2actions@v1.0.0

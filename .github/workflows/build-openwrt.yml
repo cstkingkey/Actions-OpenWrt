@@ -191,6 +191,21 @@ jobs:
         cd openwrt
         $GITHUB_WORKSPACE/$DIY_P1_SH
 
+    - name: Inject QEMU testing drivers for R66S
+      if: contains(inputs.conf, 'r66s')
+      run: |
+        KCONFIG=$(find target/linux/rockchip/armv8/ -maxdepth 1 -name "config-*" | sort -V | tail -n 1)
+        if [ -n "$KCONFIG" ]; then
+          sed -i '/CONFIG_VIRTIO_MENU is not set/d' "$KCONFIG"
+          printf '%s\n' \
+            "CONFIG_PCI_HOST_GENERIC=y" \
+            "CONFIG_VIRTIO_MENU=y" \
+            "CONFIG_VIRTIO=y" \
+            "CONFIG_VIRTIO_PCI=y" \
+            "CONFIG_VIRTIO_NET=y" >> "$KCONFIG"
+          echo "✅ 已成功向 $KCONFIG 注入 QEMU 虚拟总线与网卡驱动"
+        fi
+
     - name: Update feeds
       if: steps.triggerBuild.outputs.status == 'success' && !cancelled()
       run: cd openwrt && ./scripts/feeds update -a
@@ -269,6 +284,70 @@ jobs:
         grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' > DEVICE_NAME
         [ -s DEVICE_NAME ] && echo "DEVICE_NAME=_$(cat DEVICE_NAME)" >> $GITHUB_ENV
         echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
+
+    - name: QEMU Smoke Test for R66S Firmware
+      if: contains(inputs.conf, 'r66s')
+      run: |
+        sudo apt-get update && sudo apt-get install -y qemu-system-arm fdisk python3
+
+        # 1. 查找最终生成的 sysupgrade 镜像
+        RAW_FILE=$(find bin/targets/rockchip/armv8/ -name "*r66s*sysupgrade.img.gz" | head -n 1)
+        if [ -z "$RAW_FILE" ]; then
+          echo "❌ 未找到 sysupgrade 镜像文件"
+          exit 1
+        fi
+
+        # 2. 使用单行 Python zlib 流式解压（避开尾部 fwtool 签名导致 gunzip 报错变 0 字节）
+        python3 -c 'import zlib, sys; d = zlib.decompressobj(16 + zlib.MAX_WBITS); f_in = open(sys.argv[1], "rb"); f_out = open("/tmp/r66s.img", "wb"); [f_out.write(d.decompress(c)) for c in iter(lambda: f_in.read(1048576), b"") if not d.eof]; f_in.close(); f_out.close()' "$RAW_FILE"
+
+        # 3. 使用 sfdisk -d 精准解析第 1 分区（Boot）的起始扇区并计算字节偏移
+        START_SECTOR=$(sfdisk -d /tmp/r66s.img | awk -F'[,= ]+' '/start=/ {print $4; exit}')
+        if [ -z "$START_SECTOR" ]; then
+          echo "❌ sfdisk 无法解析 /tmp/r66s.img 分区表："
+          sfdisk -d /tmp/r66s.img || true
+          exit 1
+        fi
+
+        OFFSET=$((START_SECTOR * 512))
+        echo "第 1 分区起始扇区: ${START_SECTOR} (字节偏移: ${OFFSET})"
+
+        # 4. 挂载 Boot 分区提取 kernel.img
+        mkdir -p /tmp/mnt_boot
+        sudo mount -o loop,ro,offset=$OFFSET /tmp/r66s.img /tmp/mnt_boot
+        cp /tmp/mnt_boot/kernel.img /tmp/kernel.img
+        sudo umount /tmp/mnt_boot && rmdir /tmp/mnt_boot
+
+        # 5. 启动 QEMU（NVMe 挂载第 2 分区 + 192.168.1.0/24 同网段映射 8080 -> 192.168.1.1:80）
+        qemu-system-aarch64 -M virt -cpu cortex-a55 -m 1024M -smp 2 \
+          -kernel /tmp/kernel.img \
+          -append "root=/dev/nvme0n1p2 rootfstype=squashfs,ext4 ro rootwait console=ttyAMA0" \
+          -drive if=none,file=/tmp/r66s.img,format=raw,id=nvme0 \
+          -device nvme,drive=nvme0,serial=1234 \
+          -netdev user,id=net0,net=192.168.1.0/24,host=192.168.1.2,hostfwd=tcp::8080-192.168.1.1:80 \
+          -device virtio-net-pci,netdev=net0 \
+          -nographic </dev/null >/tmp/boot.log 2>&1 &
+
+        QEMU_PID=$!
+
+        # 6. 轮询检测 LuCI 网页响应（最长等待 90 秒）
+        echo "正在等待 R66S 固件初始化与 LuCI 启动..."
+        for i in $(seq 1 18); do
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080 || true)
+          if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "302" ]; then
+            echo "✅ 验证通过！R66S 固件启动成功，LuCI 网页响应码: $HTTP_CODE"
+            kill -9 $QEMU_PID || true
+            rm -f /tmp/r66s.img /tmp/kernel.img /tmp/boot.log
+            exit 0
+          fi
+          sleep 5
+        done
+
+        # 7. 超时失败时打印日志并清理临时文件
+        echo "❌ 验证超时（90秒内未检测到 LuCI 响应），最后 80 行内核日志如下："
+        tail -n 80 /tmp/boot.log
+        kill -9 $QEMU_PID || true
+        rm -f /tmp/r66s.img /tmp/kernel.img /tmp/boot.log
+        exit 1
 
     - name: Show ccache stats
       if: always()  # 即使编译中途失败也能看到当前的缓存命中情况

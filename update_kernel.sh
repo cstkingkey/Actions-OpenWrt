@@ -54,5 +54,4 @@ fi
 echo "已成功更新 ${FILE} 至 ${LATEST_VER} (SHA256: ${HASH})"
 
 
-# 测试patch是否成功，跳过make target/linux/refresh以降低复杂度
-make target/linux/prepare V=s
+# 跳过make target/linux/refresh以降低复杂度

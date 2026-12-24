@@ -38,6 +38,7 @@ sed -i '1isrc-git rtp2httpd https://github.com/stackia/rtp2httpd.git' feeds.conf
 #sed -i 's/luci-light/luci/g' package/luci-ssl/Makefile
 #sed -i 's/include ..\/..\/luci.mk/include $(TOPDIR)\/feeds\/luci\/luci.mk/g' package/luci-ssl/Makefile
 
+
 if [ "$REPO" == "lean" ]; then
  echo 'repo specific mod'
  echo 'udpate kernel minor version'

@@ -25,7 +25,7 @@ sed -i 's/^\(.*helloworld\)/#\1/' feeds.conf.default
 
 #echo 'change feeds'
 #sed -i 's/coolsnowwolf\/packages/cstkingkey\/packages\.git;agd/g' feeds.conf.default
- 
+
 echo 'Add a feed source'
 #echo 'src-git helloworld https://github.com/fw876/helloworld' >>feeds.conf.default
 sed -i '1isrc-git passwall https://github.com/Openwrt-Passwall/openwrt-passwall' feeds.conf.default
@@ -40,6 +40,7 @@ sed -i '1isrc-git rtp2httpd https://github.com/stackia/rtp2httpd.git' feeds.conf
 
 if [ "$REPO" == "lean" ]; then
  echo 'repo specific mod'
+ echo 'udpate kernel minor version'
  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
  "${SCRIPT_DIR}/update_kernel.sh"
 fi

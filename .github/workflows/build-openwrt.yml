@@ -293,6 +293,7 @@ jobs:
     - name: QEMU Smoke Test for R66S Firmware
       id: smoke
       if: contains(env.TARGET_CONF, 'r66s')
+      timeout-minutes: 5
       run: |
         sudo apt-get update && sudo apt-get install -y qemu-system-arm fdisk python3
 
@@ -330,7 +331,7 @@ jobs:
           -append "root=/dev/nvme0n1p2 rootfstype=squashfs,ext4 ro rootwait console=ttyAMA0" \
           -drive if=none,file=/tmp/r66s.img,format=raw,id=nvme0 \
           -device nvme,drive=nvme0,serial=1234 \
-          -netdev user,id=net0,net=192.168.1.0/24,host=192.168.1.2,hostfwd=tcp::8080-192.168.1.1:80 \
+          -netdev user,id=net0,net=192.168.100.0/24,host=192.168.100.2,hostfwd=tcp::8080-192.168.100.1:80 \
           -device virtio-net-pci,netdev=net0 \
           -nographic </dev/null >/tmp/boot.log 2>&1 &
 
@@ -339,7 +340,7 @@ jobs:
         # 6. 轮询检测 LuCI 网页响应（最长等待 90 秒）
         echo "正在等待 R66S 固件初始化与 LuCI 启动..."
         for i in $(seq 1 18); do
-          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080 || true)
+          HTTP_CODE=$(curl -s --connect-timeout 2 --max-time 3  -o /dev/null -w "%{http_code}" http://127.0.0.1:8080 || true)
           if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "302" ]; then
             echo "✅ 验证通过！R66S 固件启动成功，LuCI 网页响应码: $HTTP_CODE"
             kill -9 $QEMU_PID || true

@@ -194,7 +194,7 @@ jobs:
         echo "status=success" >> $GITHUB_OUTPUT
 
     - name: Inject QEMU testing drivers for R66S
-      if: contains(inputs.conf, 'r66s')
+      if: contains(env.TARGET_CONF, 'r66s')
       run: |
         cd openwrt
         KCONFIG=$(find target/linux/rockchip/armv8/ -maxdepth 1 -name "config-*" | sort -V | tail -n 1)
@@ -292,7 +292,7 @@ jobs:
 
     - name: QEMU Smoke Test for R66S Firmware
       id: smoke
-      if: contains(inputs.conf, 'r66s')
+      if: contains(env.TARGET_CONF, 'r66s')
       run: |
         sudo apt-get update && sudo apt-get install -y qemu-system-arm fdisk python3
 
